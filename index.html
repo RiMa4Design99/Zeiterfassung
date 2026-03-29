@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arcos EIT GmbH — Zeiterfassung</title>
+
+<!-- ExcelJS für client-seitige Excel-Generierung (vollständige Style-Unterstützung) -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#185FA5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Zeiterfassung">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1A1A1A; background: #F7F6F3; }
+.app { max-width: 1000px; margin: 0 auto; padding: 1.2rem 1.5rem 3rem; }
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 8px; }
+.logo { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; }
+.logo .c { color: #185FA5; }
+.header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sync-status { font-size: 12px; padding: 4px 10px; border-radius: 999px; font-weight: 500; display: flex; align-items: center; gap: 5px; }
+.sync-ok     { background: #E1F5EE; color: #0F6E56; }
+.sync-err    { background: #FAECE7; color: #993C1D; }
+.sync-load   { background: #FAEEDA; color: #854F0B; }
+.sync-offline{ background: #F1EFE8; color: #5F5E5A; }
+.sync-dot    { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.queue-badge { background: #FAEEDA; color: #854F0B; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; display: none; }
+.queue-badge.show { display: inline-block; }
+.tabs { display: flex; gap: 3px; background: #E8E7E2; border-radius: 9px; padding: 3px; flex-wrap: wrap; }
+.tab { padding: 6px 14px; border-radius: 7px; font-size: 13px; cursor: pointer; border: none; background: transparent; color: #5F5E5A; font-family: inherit; transition: all 0.15s; }
+.tab.active { background: #fff; color: #1A1A1A; font-weight: 500; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+.section { display: none; }
+.section.active { display: block; }
+.card { background: #fff; border: 0.5px solid rgba(0,0,0,0.1); border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; flex-wrap: wrap; gap: 6px; }
+.card-title { font-size: 14px; font-weight: 600; }
+.card-hint { font-size: 12px; color: #AAA9A4; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 1.2rem; }
+.metric { background: #fff; border: 0.5px solid rgba(0,0,0,0.1); border-radius: 10px; padding: 10px 14px; }
+.metric-label { font-size: 11px; color: #888780; margin-bottom: 3px; }
+.metric-value { font-size: 22px; font-weight: 600; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.form-row.trio { grid-template-columns: 1fr 1fr 1fr; }
+.form-row.quad { grid-template-columns: 1fr 1fr 1fr 1fr; }
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+label { font-size: 12px; color: #888780; font-weight: 500; }
+select, input[type=text], input[type=date], input[type=number], textarea {
+  width: 100%; padding: 7px 10px; border: 1px solid #E0DED8; border-radius: 8px;
+  font-size: 13.5px; font-family: inherit; background: #fff; color: #1A1A1A; outline: none; transition: border-color 0.15s;
+}
+select:focus, input:focus, textarea:focus { border-color: #185FA5; box-shadow: 0 0 0 3px rgba(24,95,165,0.1); }
+textarea { resize: vertical; height: 52px; }
+.btn { padding: 7px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; border: 1px solid #D3D1C7; background: #fff; color: #1A1A1A; font-family: inherit; transition: all 0.15s; font-weight: 500; }
+.btn:hover { background: #F3F2EE; }
+.btn:active { transform: scale(0.98); }
+.btn.primary { background: #185FA5; color: #fff; border-color: #185FA5; }
+.btn.primary:hover { background: #0C447C; }
+.btn.danger { color: #A32D2D; border-color: #F0BABA; }
+.btn.danger:hover { background: #FEF2F2; }
+.btn.edit-btn { color: #185FA5; border-color: #B5D4F4; background: #F0F7FF; }
+.btn.edit-btn:hover { background: #DCEEFc; }
+.btn.save-btn { background: #0F6E56; color: #fff; border-color: #0F6E56; }
+.btn.save-btn:hover { background: #085041; }
+.btn.install-btn { background: #185FA5; color: #fff; border-color: #185FA5; font-size: 12px; padding: 5px 12px; display: none; }
+.btn.install-btn.show { display: inline-flex; align-items: center; gap: 5px; }
+.btn.small { padding: 3px 9px; font-size: 12px; }
+.btn.xsmall { padding: 2px 8px; font-size: 11px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 8px 10px; color: #888780; font-weight: 600; border-bottom: 1px solid #EEEDE8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+td { padding: 9px 10px; border-bottom: 0.5px solid #F0EFE9; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #FAFAF8; }
+.total-row td { font-weight: 600; background: #F5F4F0 !important; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.b-blue   { background:#E6F1FB; color:#185FA5; }
+.b-teal   { background:#E1F5EE; color:#0F6E56; }
+.b-amber  { background:#FAEEDA; color:#854F0B; }
+.b-coral  { background:#FAECE7; color:#993C1D; }
+.b-purple { background:#EEEDFE; color:#534AB7; }
+.b-gray   { background:#F1EFE8; color:#5F5E5A; }
+.b-pink   { background:#FBEAF0; color:#993556; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.flex-c { display: flex; align-items: center; gap: 8px; }
+.btn-row { display: flex; gap: 5px; }
+.empty { text-align: center; padding: 2rem; color: #AAA9A4; font-size: 13px; }
+.filter-row { display: flex; gap: 8px; margin-bottom: 1rem; flex-wrap: wrap; align-items: center; }
+.filter-row select { width: auto; min-width: 130px; }
+.note-text { color: #AAA9A4; font-size: 11px; }
+.section-subtitle { font-size: 12px; color: #888780; margin-bottom: 10px; }
+.setup-banner { background: #FFF8E6; border: 1px solid #F5C57A; border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1.2rem; }
+.setup-banner h3 { font-size: 14px; font-weight: 600; margin-bottom: 6px; color: #7A4F00; }
+.setup-banner p  { font-size: 13px; color: #7A4F00; line-height: 1.6; }
+.setup-banner input { margin-top: 8px; border-color: #F5C57A; }
+.offline-banner { background: #F1EFE8; border: 1px solid #D3D1C7; border-radius: 10px; padding: 0.8rem 1.25rem; margin-bottom: 1.2rem; display: none; font-size: 13px; color: #5F5E5A; }
+.offline-banner.show { display: flex; align-items: center; gap: 8px; }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 4px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* Modal */
+.modal-bg { display: none; position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.45); z-index: 200; align-items: center; justify-content: center; }
+.modal-bg.open { display: flex; }
+.modal { background: #fff; border-radius: 14px; padding: 1.5rem; width: 100%; max-width: 500px; box-shadow: 0 12px 48px rgba(0,0,0,0.22); animation: popIn 0.18s ease; }
+@keyframes popIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; }
+.modal-title { font-size: 16px; font-weight: 600; }
+.modal-close { background: none; border: none; font-size: 22px; cursor: pointer; color: #888780; line-height: 1; padding: 0 4px; border-radius: 6px; }
+.modal-close:hover { background: #F3F2EE; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1.2rem; padding-top: 1rem; border-top: 0.5px solid #EEEDE8; }
+.tag-area { border: 1px solid #E0DED8; border-radius: 8px; padding: 8px; min-height: 44px; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.tag { display: inline-flex; align-items: center; gap: 4px; background: #E6F1FB; color: #185FA5; padding: 3px 8px 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; }
+.tag-del { background: none; border: none; cursor: pointer; color: #888780; font-size: 16px; line-height: 1; padding: 0; }
+.tag-del:hover { color: #A32D2D; }
+.tag-input-row { display: flex; gap: 6px; }
+.tag-input-row input { flex: 1; padding: 5px 8px; font-size: 12px; border-radius: 6px; }
+/* Pending indicator on table rows */
+.pending-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #854F0B; margin-left: 4px; vertical-align: middle; }
+@media (max-width: 600px) {
+  .form-row.quad { grid-template-columns: 1fr 1fr; }
+  .form-row.trio { grid-template-columns: 1fr 1fr; }
+  .app { padding: 0.8rem 1rem 2rem; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- OFFLINE BANNER -->
+  <div class="offline-banner" id="offline-banner">
+    <span>📴</span>
+    <span>Offline — Einträge werden lokal gespeichert und beim nächsten Verbindungsaufbau synchronisiert.</span>
+  </div>
+
+  <!-- SETUP BANNER -->
+  <div class="setup-banner" id="setup-banner">
+    <h3>⚙️ Einrichtung: Google Sheets URL eintragen</h3>
+    <p>Fügen Sie hier die Web-App-URL aus Google Apps Script ein. Danach werden alle Daten automatisch synchronisiert.</p>
+    <div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap">
+      <input type="text" id="script-url-input" placeholder="https://script.google.com/macros/s/…/exec" style="flex:1;min-width:260px">
+      <button class="btn primary" onclick="saveScriptUrl()">URL speichern &amp; verbinden</button>
+      <button class="btn" onclick="hideBanner()">Später</button>
+    </div>
+  </div>
+
+  <div class="header">
+    <div class="logo">Ar<span class="c">c</span>os <span class="c">EIT GmbH</span> — Zeiterfassung</div>
+    <div class="header-right">
+      <button class="btn install-btn" id="btn-install" onclick="installPWA()">⬇ App installieren</button>
+      <span class="queue-badge" id="queue-badge" title="Ausstehende Synchronisierungen">⏳ <span id="queue-count">0</span></span>
+      <div class="sync-status sync-load" id="sync-status">
+        <div class="sync-dot"></div><span id="sync-text">Verbinde…</span>
+      </div>
+      <button class="btn small" onclick="loadFromSheets()" title="Daten neu laden">↻ Sync</button>
+      <div class="tabs">
+        <button class="tab active" onclick="showTab('erfassen',this)">Erfassen</button>
+        <button class="tab" onclick="showTab('uebersicht',this)">Übersicht</button>
+        <button class="tab" onclick="showTab('auswertung',this)">Auswertung</button>
+        <button class="tab" onclick="showTab('kunden',this)">Kunden</button>
+        <button class="tab" onclick="showTab('mitarbeiter',this)">Mitarbeiter</button>
+        <button class="tab" onclick="showTab('rechnung',this)">Rechnung</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ERFASSEN -->
+  <div id="tab-erfassen" class="section active">
+    <div class="card">
+      <div class="card-header"><span class="card-title">Neuer Zeiteintrag</span></div>
+      <div class="form-row">
+        <div class="form-group"><label>Mitarbeiter</label><select id="e-ma"></select></div>
+        <div class="form-group"><label>Datum</label><input type="date" id="e-datum"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Kunde</label><select id="e-kunde" onchange="updateProjekte()"></select></div>
+        <div class="form-group"><label>Projekt / Leistung</label><select id="e-projekt"></select></div>
+      </div>
+      <div class="form-row trio">
+        <div class="form-group"><label>Stunden</label><input type="number" id="e-stunden" min="0.25" max="24" step="0.25" value="1"></div>
+        <div class="form-group"><label>Tätigkeit</label><input type="text" id="e-taetigkeit" placeholder="Beratung, Entwicklung..."></div>
+        <div class="form-group"><label>Abrechenbar</label>
+          <select id="e-abrechenbar"><option value="ja">Ja</option><option value="nein">Nein</option><option value="intern">Intern</option></select>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:12px"><label>Notiz (optional)</label><textarea id="e-notiz" placeholder="Beschreibung der geleisteten Arbeit..."></textarea></div>
+      <button class="btn primary" id="btn-save-eintrag" onclick="saveEintrag()">Eintrag speichern</button>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">Zuletzt erfasst</span></div>
+      <table><thead><tr><th>Datum</th><th>Mitarbeiter</th><th>Kunde</th><th>Tätigkeit</th><th>Std.</th><th style="width:110px"></th></tr></thead>
+      <tbody id="recent-tbody"></tbody></table>
+    </div>
+  </div>
+
+  <!-- ÜBERSICHT -->
+  <div id="tab-uebersicht" class="section">
+    <div class="metrics" id="metrics-row"></div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">Alle Einträge</span></div>
+      <div class="filter-row">
+        <select id="f-ma" onchange="renderUebersicht()"><option value="">Alle Mitarbeiter</option></select>
+        <select id="f-kunde" onchange="renderUebersicht()"><option value="">Alle Kunden</option></select>
+        <select id="f-monat" onchange="renderUebersicht()">
+          <option value="">Alle Monate</option>
+          <option value="2026-01">Jan 2026</option><option value="2026-02">Feb 2026</option>
+          <option value="2026-03" selected>Mär 2026</option><option value="2026-04">Apr 2026</option>
+          <option value="2026-05">Mai 2026</option><option value="2026-06">Jun 2026</option>
+          <option value="2026-07">Jul 2026</option><option value="2026-08">Aug 2026</option>
+          <option value="2026-09">Sep 2026</option><option value="2026-10">Okt 2026</option>
+          <option value="2026-11">Nov 2026</option><option value="2026-12">Dez 2026</option>
+        </select>
+      </div>
+      <table><thead><tr><th>Datum</th><th>Mitarbeiter</th><th>Kunde / Projekt</th><th>Tätigkeit</th><th>Std.</th><th>Abr.</th><th style="width:110px"></th></tr></thead>
+      <tbody id="uebersicht-tbody"></tbody>
+      <tfoot><tr class="total-row"><td colspan="4" style="padding:9px 10px">Gesamt</td><td id="total-h" style="padding:9px 10px"></td><td colspan="2"></td></tr></tfoot></table>
+    </div>
+  </div>
+
+  <!-- AUSWERTUNG -->
+  <div id="tab-auswertung" class="section">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Mitarbeiter-Monatsauswertung</span></div>
+        <div class="section-subtitle">Stunden pro Mitarbeiter nach Monat</div>
+        <div class="filter-row" style="margin-bottom:0.8rem">
+          <select id="a-ma"><option value="">Alle</option></select>
+          <select id="a-monat-ma">
+            <option value="">Alle Monate</option>
+            <option value="2026-03" selected>Mär 2026</option>
+            <option value="2026-02">Feb 2026</option><option value="2026-01">Jan 2026</option>
+          </select>
+          <button class="btn edit-btn small" onclick="renderAuswertungMA()">Anzeigen</button>
+        </div>
+        <table><thead><tr><th>Mitarbeiter</th><th>Kunde</th><th>Std.</th><th>Abr.</th></tr></thead>
+        <tbody id="aw-ma-tbody"></tbody>
+        <tfoot><tr class="total-row"><td colspan="2" style="padding:8px 10px">Total</td><td id="aw-ma-total" style="padding:8px 10px"></td><td></td></tr></tfoot></table>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Kunden-Monatsabrechnung</span></div>
+        <div class="section-subtitle">Abrechenbare Stunden &amp; Betrag pro Kunde</div>
+        <div class="filter-row" style="margin-bottom:0.8rem">
+          <select id="a-kunde"><option value="">Alle Kunden</option></select>
+          <select id="a-monat-k">
+            <option value="">Alle Monate</option>
+            <option value="2026-03" selected>Mär 2026</option>
+            <option value="2026-02">Feb 2026</option><option value="2026-01">Jan 2026</option>
+          </select>
+          <button class="btn edit-btn small" onclick="renderAuswertungKunde()">Anzeigen</button>
+        </div>
+        <table><thead><tr><th>Kunde</th><th>Mitarbeiter</th><th>Std.</th><th>CHF</th></tr></thead>
+        <tbody id="aw-k-tbody"></tbody>
+        <tfoot><tr class="total-row"><td colspan="2" style="padding:8px 10px">Total abr.</td><td id="aw-k-total" style="padding:8px 10px"></td><td id="aw-k-chf" style="padding:8px 10px"></td></tr></tfoot></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- KUNDEN -->
+  <div id="tab-kunden" class="section">
+    <div class="card">
+      <div class="card-header"><span class="card-title">Neuer Kunde</span></div>
+      <div class="form-row quad">
+        <div class="form-group"><label>Name</label><input type="text" id="k-name" placeholder="Max Muster"></div>
+        <div class="form-group"><label>Kürzel (max. 5)</label><input type="text" id="k-kuerzel" maxlength="5" placeholder="MMUST"></div>
+        <div class="form-group"><label>Stundensatz CHF</label><input type="number" id="k-rate" placeholder="150" step="5" min="0"></div>
+        <div class="form-group"><label>Projekte (kommagetrennt)</label><input type="text" id="k-projekte" placeholder="Beratung, Support"></div>
+      </div>
+      <button class="btn primary" onclick="saveKunde()">Kunde speichern</button>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Kundenliste</span>
+        <span class="card-hint">Projekte &amp; Stundensatz über <strong>Bearbeiten</strong> ändern</span>
+      </div>
+      <table><thead><tr><th>Kürzel</th><th>Name</th><th>Projekte</th><th>Rate CHF/h</th><th>Std. total</th><th style="width:115px"></th></tr></thead>
+      <tbody id="kunden-tbody"></tbody></table>
+    </div>
+  </div>
+
+  <!-- RECHNUNG -->
+  <div id="tab-rechnung" class="section">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Monatsrechnung erstellen</span>
+        <span class="card-hint">Nur abrechenbare Einträge werden summiert</span>
+      </div>
+      <div class="filter-row" style="margin-bottom:1rem;align-items:flex-end;gap:10px">
+        <div class="form-group">
+          <label>Abrechnungsmonat</label>
+          <select id="r-monat"></select>
+        </div>
+        <div class="form-group">
+          <label>Abrechnungsdatum</label>
+          <input type="date" id="r-datum">
+        </div>
+        <button class="btn edit-btn small" onclick="renderRechnung()" style="align-self:flex-end;margin-bottom:0">Anzeigen</button>
+      </div>
+      <div id="rechnung-list"></div>
+    </div>
+    <div class="card" style="margin-top:0.8rem">
+      <div class="card-header">
+        <span class="card-title">Rechnungsvorlage</span>
+        <span class="card-hint" id="vorlage-status">Eingebettete Standardvorlage aktiv</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn small edit-btn" onclick="document.getElementById('vorlage-file-input').click()">📂 Vorlage aktualisieren (.xlsx)</button>
+        <button class="btn small" onclick="resetVorlage()" id="btn-reset-vorlage" style="display:none">↩ Auf Standard zurücksetzen</button>
+        <input type="file" id="vorlage-file-input" accept=".xlsx" style="display:none" onchange="ladeNeueVorlage(this)">
+      </div>
+    </div>
+  </div>
+
+  <!-- MITARBEITER -->
+  <div id="tab-mitarbeiter" class="section">
+    <div class="card">
+      <div class="card-header"><span class="card-title">Neuer Mitarbeiter</span></div>
+      <div class="form-row quad">
+        <div class="form-group"><label>Vorname</label><input type="text" id="m-vorname"></div>
+        <div class="form-group"><label>Nachname</label><input type="text" id="m-nachname"></div>
+        <div class="form-group"><label>Rolle</label><input type="text" id="m-rolle" placeholder="Berater, Techniker..."></div>
+        <div class="form-group"><label>E-Mail</label><input type="text" id="m-email" placeholder="name@arcos-eit.ch"></div>
+      </div>
+      <button class="btn primary" onclick="saveMitarbeiter()">Speichern</button>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Team</span>
+        <span class="card-hint">Angaben über <strong>Bearbeiten</strong> ändern</span>
+      </div>
+      <table><thead><tr><th>Name</th><th>Rolle</th><th>E-Mail</th><th>Std. gesamt</th><th style="width:115px"></th></tr></thead>
+      <tbody id="mitarbeiter-tbody"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Kunde bearbeiten -->
+<div class="modal-bg" id="modal-kunde">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Kunde bearbeiten</span>
+      <button class="modal-close" onclick="closeModal('modal-kunde')">×</button>
+    </div>
+    <input type="hidden" id="mk-id">
+    <div class="form-row">
+      <div class="form-group"><label>Name</label><input type="text" id="mk-name"></div>
+      <div class="form-group"><label>Kürzel</label><input type="text" id="mk-kuerzel" maxlength="5"></div>
+    </div>
+    <div class="form-group" style="margin-bottom:12px">
+      <label>Stundensatz CHF/h</label>
+      <input type="number" id="mk-rate" step="5" min="0" style="max-width:160px">
+    </div>
+    <div class="form-group" style="margin-bottom:4px">
+      <label>Projekte</label>
+      <div class="tag-area">
+        <div class="tag-list" id="mk-tag-list"></div>
+        <div class="tag-input-row">
+          <input type="text" id="mk-new-proj" placeholder="Neues Projekt..." onkeydown="if(event.key==='Enter'){event.preventDefault();addMKTag();}">
+          <button class="btn xsmall edit-btn" onclick="addMKTag()">+ Hinzufügen</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('modal-kunde')">Abbrechen</button>
+      <button class="btn save-btn" onclick="saveKundeEdit()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Mitarbeiter bearbeiten -->
+<div class="modal-bg" id="modal-ma">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Mitarbeiter bearbeiten</span>
+      <button class="modal-close" onclick="closeModal('modal-ma')">×</button>
+    </div>
+    <input type="hidden" id="mm-id">
+    <div class="form-row">
+      <div class="form-group"><label>Vorname</label><input type="text" id="mm-vorname"></div>
+      <div class="form-group"><label>Nachname</label><input type="text" id="mm-nachname"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Rolle</label><input type="text" id="mm-rolle"></div>
+      <div class="form-group"><label>E-Mail</label><input type="text" id="mm-email"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('modal-ma')">Abbrechen</button>
+      <button class="btn save-btn" onclick="saveMaEdit()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Eintrag bearbeiten -->
+<div class="modal-bg" id="modal-eintrag">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Zeiteintrag bearbeiten</span>
+      <button class="modal-close" onclick="closeModal('modal-eintrag')">×</button>
+    </div>
+    <input type="hidden" id="me-id">
+    <div class="form-row">
+      <div class="form-group"><label>Mitarbeiter</label><select id="me-ma"></select></div>
+      <div class="form-group"><label>Datum</label><input type="date" id="me-datum"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Kunde</label><select id="me-kunde" onchange="updateEditProjekte()"></select></div>
+      <div class="form-group"><label>Projekt</label><select id="me-projekt"></select></div>
+    </div>
+    <div class="form-row trio">
+      <div class="form-group"><label>Stunden</label><input type="number" id="me-stunden" min="0.25" max="24" step="0.25"></div>
+      <div class="form-group"><label>Tätigkeit</label><input type="text" id="me-taetigkeit"></div>
+      <div class="form-group"><label>Abrechenbar</label>
+        <select id="me-abrechenbar"><option value="ja">Ja</option><option value="nein">Nein</option><option value="intern">Intern</option></select>
+      </div>
+    </div>
+    <div class="form-group"><label>Notiz</label><textarea id="me-notiz"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('modal-eintrag')">Abbrechen</button>
+      <button class="btn save-btn" onclick="saveEintragEdit()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================================================================
+// KONFIGURATION
+// ================================================================
+const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzGLQYlhTqOHoBunyqSSfevk5Ja1PPbplMXHa7mBrkusgO0ZX3lLTOkml4uCpW9MP8/exec';
+let SCRIPT_URL = (() => { try { return localStorage.getItem('arcos_script_url') || DEFAULT_SCRIPT_URL; } catch(e) { return DEFAULT_SCRIPT_URL; } })();
+
+// ================================================================
+const avC = ['#E6F1FB|#185FA5','#E1F5EE|#0F6E56','#EEEDFE|#534AB7','#FAECE7|#993C1D','#FAEEDA|#854F0B','#FBEAF0|#993556'];
+const badgeC = ['b-blue','b-teal','b-purple','b-coral','b-amber','b-pink','b-gray'];
+
+let kunden      = [];
+let mitarbeiter = [];
+let eintraege   = [];
+
+// ================================================================
+// OFFLINE-QUEUE
+// ================================================================
+const QUEUE_KEY = 'arcos_offline_queue';
+
+function getQueue() {
+  try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch(e) { return []; }
+}
+function saveQueue(q) {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch(e) {}
+  updateQueueBadge();
+}
+function enqueue(payload) {
+  const q = getQueue();
+  q.push({ id: Date.now(), payload, ts: new Date().toISOString() });
+  saveQueue(q);
+}
+function updateQueueBadge() {
+  const q = getQueue();
+  const badge = document.getElementById('queue-badge');
+  const cnt   = document.getElementById('queue-count');
+  if (q.length > 0) {
+    badge.classList.add('show');
+    cnt.textContent = q.length;
+  } else {
+    badge.classList.remove('show');
+  }
+}
+async function processQueue() {
+  if (!SCRIPT_URL) return;
+  const q = getQueue();
+  if (!q.length) return;
+  setStatus('load', `Sync ${q.length} ausstehend…`);
+  let failed = [];
+  for (const item of q) {
+    try {
+      const res = await fetch(SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(item.payload)
+      });
+      const json = await res.json();
+      if (json && json.error) throw new Error(json.error);
+    } catch(e) {
+      failed.push(item);
+    }
+  }
+  saveQueue(failed);
+  if (failed.length === 0) {
+    setStatus('ok', 'Synchronisiert ✓');
+    await loadFromSheets();
+  } else {
+    setStatus('err', `${failed.length} Einträge ausstehend`);
+  }
+}
+
+// ================================================================
+// ONLINE / OFFLINE
+// ================================================================
+function updateOnlineStatus() {
+  const banner = document.getElementById('offline-banner');
+  if (navigator.onLine) {
+    banner.classList.remove('show');
+    processQueue();
+  } else {
+    banner.classList.add('show');
+    setStatus('offline', 'Offline');
+  }
+}
+window.addEventListener('online',  updateOnlineStatus);
+window.addEventListener('offline', updateOnlineStatus);
+
+// ================================================================
+// SYNC-STATUS
+// ================================================================
+function setStatus(type, text) {
+  const el = document.getElementById('sync-status');
+  const t  = document.getElementById('sync-text');
+  el.className = 'sync-status sync-' + type;
+  t.textContent = text;
+}
+
+// ================================================================
+// API
+// ================================================================
+async function apiGet(params) {
+  if (!SCRIPT_URL) return null;
+  const url = SCRIPT_URL + '?' + new URLSearchParams(params);
+  const res = await fetch(url);
+  return await res.json();
+}
+
+async function apiPost(payload) {
+  if (!SCRIPT_URL) return null;
+  if (!navigator.onLine) {
+    enqueue(payload);
+    return { offline: true };
+  }
+  try {
+    const res = await fetch(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  } catch(e) {
+    enqueue(payload);
+    return { offline: true };
+  }
+}
+
+// ================================================================
+// SHEETS LADEN
+// ================================================================
+async function loadFromSheets() {
+  if (!SCRIPT_URL) { setStatus('err', 'Keine URL konfiguriert'); return; }
+  if (!navigator.onLine) { setStatus('offline', 'Offline'); return; }
+  setStatus('load', 'Lade Daten…');
+  try {
+    const data = await apiGet({ action: 'getAll' });
+    if (data.error) throw new Error(data.error);
+    // Daten normalisieren (Google Sheets gibt Daten als ISO-Timestamps zurück)
+    kunden      = (data.kunden      || []).map(k => ({
+      ...k,
+      id:       Number(k.id),
+      projekte: typeof k.projekte === 'string' ? k.projekte.split(',').filter(Boolean) : (Array.isArray(k.projekte) ? k.projekte : [])
+    }));
+    mitarbeiter = (data.mitarbeiter || []).map(m => ({ ...m, id: Number(m.id) }));
+    eintraege   = (data.eintraege   || []).map(e => ({
+      ...e,
+      id:           Number(e.id),
+      maId:         Number(e.maId),
+      kundeId:      Number(e.kundeId),
+      datum:        e.datum ? String(e.datum).substring(0, 10) : '',
+      stunden:      parseFloat(String(e.stunden).replace(',', '.')) || 0
+    }));
+    eintraege.sort((a,b) => b.datum.localeCompare(a.datum));
+    // Lokale Daten cachen
+    try { localStorage.setItem('arcos_cache', JSON.stringify({ kunden, mitarbeiter, eintraege, ts: Date.now() })); } catch(e) {}
+    populateSelects();
+    renderRecent();
+    renderKunden();
+    renderMitarbeiter();
+    setStatus('ok', 'Synchronisiert ✓');
+  } catch(e) {
+    setStatus('err', 'Verbindungsfehler');
+    loadFromCache();
+    console.error(e);
+  }
+}
+
+function loadFromCache() {
+  try {
+    const cache = JSON.parse(localStorage.getItem('arcos_cache') || 'null');
+    if (!cache) return;
+    kunden      = cache.kunden      || [];
+    mitarbeiter = cache.mitarbeiter || [];
+    eintraege   = cache.eintraege   || [];
+    eintraege.sort((a,b) => b.datum.localeCompare(a.datum));
+    populateSelects();
+    renderRecent();
+    renderKunden();
+    renderMitarbeiter();
+    const ago = cache.ts ? Math.round((Date.now()-cache.ts)/60000) : '?';
+    setStatus('offline', `Cache (vor ${ago} Min.)`);
+  } catch(e) {}
+}
+
+// ================================================================
+// URL SETUP
+// ================================================================
+function saveScriptUrl() {
+  const url = document.getElementById('script-url-input').value.trim();
+  if (!url.startsWith('https://script.google.com')) {
+    alert('Bitte eine gültige Google Apps Script URL eingeben.');
+    return;
+  }
+  SCRIPT_URL = url;
+  try { localStorage.setItem('arcos_script_url', url); } catch(e) {}
+  hideBanner();
+  loadFromSheets();
+}
+function hideBanner() {
+  document.getElementById('setup-banner').style.display = 'none';
+}
+
+// ================================================================
+// HELPERS
+// ================================================================
+function getK(id){ return kunden.find(k=>k.id===id)||{}; }
+function getM(id){ return mitarbeiter.find(m=>m.id===id)||{}; }
+function ini(m){ return ((m.vorname||'?')[0]+(m.nachname||'?')[0]).toUpperCase(); }
+function avS(idx){ const c=avC[idx%avC.length].split('|'); return `background:${c[0]};color:${c[1]};`; }
+function today(){ return new Date().toISOString().slice(0,10); }
+function newId(){ return Date.now(); }
+
+// ================================================================
+// MODALS
+// ================================================================
+function openModal(id){ document.getElementById(id).classList.add('open'); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') document.querySelectorAll('.modal-bg.open').forEach(m=>m.classList.remove('open')); });
+document.querySelectorAll('.modal-bg').forEach(bg=>bg.addEventListener('click',function(e){ if(e.target===this) this.classList.remove('open'); }));
+
+// ================================================================
+// KUNDE EDIT
+// ================================================================
+let _mkProj = [];
+function editKunde(id){
+  const k=getK(id);
+  document.getElementById('mk-id').value=id;
+  document.getElementById('mk-name').value=k.name||'';
+  document.getElementById('mk-kuerzel').value=k.kuerzel||'';
+  document.getElementById('mk-rate').value=k.rate||'';
+  _mkProj=[...(k.projekte||[])];
+  renderMKTags();
+  openModal('modal-kunde');
+}
+function renderMKTags(){
+  document.getElementById('mk-tag-list').innerHTML=_mkProj.map((p,i)=>
+    `<span class="tag">${p}<button class="tag-del" onclick="_mkProj.splice(${i},1);renderMKTags();">×</button></span>`
+  ).join('');
+}
+function addMKTag(){
+  const inp=document.getElementById('mk-new-proj');
+  const v=inp.value.trim();
+  if(v&&!_mkProj.includes(v)){ _mkProj.push(v); renderMKTags(); }
+  inp.value=''; inp.focus();
+}
+async function saveKundeEdit(){
+  const id=parseInt(document.getElementById('mk-id').value);
+  const k=kunden.find(x=>x.id===id); if(!k) return;
+  k.name=document.getElementById('mk-name').value.trim()||k.name;
+  k.kuerzel=document.getElementById('mk-kuerzel').value.trim().toUpperCase()||k.kuerzel;
+  k.rate=parseFloat(document.getElementById('mk-rate').value)||k.rate;
+  k.projekte=[..._mkProj];
+  closeModal('modal-kunde');
+  renderKunden(); populateSelects();
+  setStatus('load','Speichere…');
+  const r = await apiPost({ action:'update', sheet:'Kunden', id, data:k });
+  setStatus(r&&r.offline?'offline':'ok', r&&r.offline?'Offline gespeichert ⏳':'Gespeichert ✓');
+}
+
+// ================================================================
+// MITARBEITER EDIT
+// ================================================================
+function editMa(id){
+  const m=getM(id);
+  document.getElementById('mm-id').value=id;
+  document.getElementById('mm-vorname').value=m.vorname||'';
+  document.getElementById('mm-nachname').value=m.nachname||'';
+  document.getElementById('mm-rolle').value=m.rolle||'';
+  document.getElementById('mm-email').value=m.email||'';
+  openModal('modal-ma');
+}
+async function saveMaEdit(){
+  const id=parseInt(document.getElementById('mm-id').value);
+  const m=mitarbeiter.find(x=>x.id===id); if(!m) return;
+  m.vorname=document.getElementById('mm-vorname').value.trim()||m.vorname;
+  m.nachname=document.getElementById('mm-nachname').value.trim()||m.nachname;
+  m.rolle=document.getElementById('mm-rolle').value.trim();
+  m.email=document.getElementById('mm-email').value.trim();
+  closeModal('modal-ma');
+  renderMitarbeiter(); populateSelects();
+  setStatus('load','Speichere…');
+  const r = await apiPost({ action:'update', sheet:'Mitarbeiter', id, data:m });
+  setStatus(r&&r.offline?'offline':'ok', r&&r.offline?'Offline gespeichert ⏳':'Gespeichert ✓');
+}
+
+// ================================================================
+// EINTRAG EDIT
+// ================================================================
+function editEintrag(id){
+  const e=eintraege.find(x=>x.id===id); if(!e) return;
+  document.getElementById('me-id').value=id;
+  document.getElementById('me-datum').value=e.datum;
+  document.getElementById('me-stunden').value=e.stunden;
+  document.getElementById('me-taetigkeit').value=e.taetigkeit;
+  document.getElementById('me-notiz').value=e.notiz||'';
+  document.getElementById('me-abrechenbar').value=e.abrechenbar;
+  document.getElementById('me-ma').innerHTML=mitarbeiter.map(m=>`<option value="${m.id}"${m.id===e.maId?' selected':''}>${m.vorname} ${m.nachname}</option>`).join('');
+  document.getElementById('me-kunde').innerHTML=kunden.map(k=>`<option value="${k.id}"${k.id===e.kundeId?' selected':''}>${k.name}</option>`).join('');
+  updateEditProjekte(e.projekt);
+  openModal('modal-eintrag');
+}
+function updateEditProjekte(sel){
+  const kId=parseInt(document.getElementById('me-kunde').value);
+  const k=getK(kId);
+  const projs=(k.projekte&&k.projekte.length)?k.projekte:['— allgemein —'];
+  document.getElementById('me-projekt').innerHTML=projs.map(p=>`<option value="${p}"${p===sel?' selected':''}>${p}</option>`).join('');
+}
+async function saveEintragEdit(){
+  const id=parseInt(document.getElementById('me-id').value);
+  const e=eintraege.find(x=>x.id===id); if(!e) return;
+  e.maId=parseInt(document.getElementById('me-ma').value);
+  e.kundeId=parseInt(document.getElementById('me-kunde').value);
+  e.projekt=document.getElementById('me-projekt').value;
+  e.datum=document.getElementById('me-datum').value;
+  e.stunden=parseFloat(document.getElementById('me-stunden').value);
+  e.taetigkeit=document.getElementById('me-taetigkeit').value.trim();
+  e.abrechenbar=document.getElementById('me-abrechenbar').value;
+  e.notiz=document.getElementById('me-notiz').value.trim();
+  closeModal('modal-eintrag');
+  renderRecent(); renderUebersicht();
+  setStatus('load','Speichere…');
+  const r = await apiPost({ action:'update', sheet:'Eintraege', id, data:e });
+  setStatus(r&&r.offline?'offline':'ok', r&&r.offline?'Offline gespeichert ⏳':'Gespeichert ✓');
+}
+
+// ================================================================
+// TABS
+// ================================================================
+function showTab(name,el){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  el.classList.add('active');
+  if(name==='uebersicht') renderUebersicht();
+  if(name==='kunden') renderKunden();
+  if(name==='mitarbeiter') renderMitarbeiter();
+  if(name==='auswertung'){ renderAuswertungMA(); renderAuswertungKunde(); }
+  if(name==='rechnung'){ initRechnungMonat(); renderRechnung(); }
+}
+
+// ================================================================
+// SELECTS
+// ================================================================
+function populateSelects(){
+  document.getElementById('e-ma').innerHTML=mitarbeiter.map(m=>`<option value="${m.id}">${m.vorname} ${m.nachname}</option>`).join('');
+  document.getElementById('a-ma').innerHTML='<option value="">Alle</option>'+mitarbeiter.map(m=>`<option value="${m.id}">${m.vorname} ${m.nachname}</option>`).join('');
+  document.getElementById('f-ma').innerHTML='<option value="">Alle Mitarbeiter</option>'+mitarbeiter.map(m=>`<option value="${m.id}">${m.vorname} ${m.nachname}</option>`).join('');
+  document.getElementById('f-kunde').innerHTML='<option value="">Alle Kunden</option>'+kunden.map(k=>`<option value="${k.id}">${k.name}</option>`).join('');
+  document.getElementById('a-kunde').innerHTML='<option value="">Alle Kunden</option>'+kunden.map(k=>`<option value="${k.id}">${k.name}</option>`).join('');
+  updateKundenSelect();
+}
+function updateKundenSelect(){
+  document.getElementById('e-kunde').innerHTML=kunden.map(k=>`<option value="${k.id}">${k.name}</option>`).join('');
+  updateProjekte();
+}
+function updateProjekte(){
+  const k=getK(parseInt(document.getElementById('e-kunde').value));
+  const sel=document.getElementById('e-projekt');
+  sel.innerHTML=(k.projekte&&k.projekte.length)?k.projekte.map(p=>`<option>${p}</option>`).join(''):'<option>— allgemein —</option>';
+}
+
+// ================================================================
+// ERFASSEN
+// ================================================================
+async function saveEintrag(){
+  const maId=parseInt(document.getElementById('e-ma').value);
+  const kId=parseInt(document.getElementById('e-kunde').value);
+  const proj=document.getElementById('e-projekt').value;
+  const datum=document.getElementById('e-datum').value;
+  const stunden=parseFloat(document.getElementById('e-stunden').value);
+  const tat=document.getElementById('e-taetigkeit').value.trim();
+  const abr=document.getElementById('e-abrechenbar').value;
+  const notiz=document.getElementById('e-notiz').value.trim();
+  if(!datum||!stunden||!tat){alert('Bitte Datum, Stunden und Tätigkeit ausfüllen.');return;}
+  const entry={id:newId(),maId,kundeId:kId,projekt:proj,datum,stunden,taetigkeit:tat,abrechenbar:abr,notiz};
+  eintraege.unshift(entry);
+  document.getElementById('e-taetigkeit').value='';
+  document.getElementById('e-notiz').value='';
+  renderRecent();
+  const btn=document.getElementById('btn-save-eintrag');
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Speichern…';
+  const r = await apiPost({ action:'save', sheet:'Eintraege', data:entry });
+  if(r&&r.offline){
+    setStatus('offline','Offline gespeichert ⏳');
+  } else {
+    setStatus('ok','Gespeichert ✓');
+  }
+  btn.disabled=false; btn.textContent='Eintrag speichern';
+}
+
+async function delE(id){
+  if(!confirm('Eintrag wirklich löschen?'))return;
+  eintraege=eintraege.filter(e=>e.id!==id);
+  renderRecent(); renderUebersicht();
+  setStatus('load','Lösche…');
+  const r = await apiPost({ action:'delete', sheet:'Eintraege', id });
+  setStatus(r&&r.offline?'offline':'ok', r&&r.offline?'Offline ⏳':'Gelöscht ✓');
+}
+
+function renderRecent(){
+  const tbody=document.getElementById('recent-tbody');
+  const r=eintraege.slice(0,10);
+  if(!r.length){tbody.innerHTML='<tr><td colspan="6" class="empty">Noch keine Einträge</td></tr>';return;}
+  tbody.innerHTML=r.map(e=>{
+    const m=getM(e.maId),k=getK(e.kundeId),idx=mitarbeiter.findIndex(x=>x.id===e.maId);
+    const ki=kunden.findIndex(x=>x.id===e.kundeId);
+    const pend=e._pending?'<span class="pending-dot" title="Ausstehend"></span>':'';
+    return `<tr><td>${e.datum}</td>
+    <td><div class="flex-c"><div class="avatar" style="${avS(idx)}">${ini(m)}</div>${m.vorname||''}</div></td>
+    <td><span class="badge ${badgeC[ki%badgeC.length]}">${k.kuerzel||''}</span> ${k.name||''}</td>
+    <td>${e.taetigkeit}${e.notiz?`<br><span class="note-text">${e.notiz}</span>`:''}</td>
+    <td><strong>${e.stunden}h</strong>${pend}</td>
+    <td><div class="btn-row">
+      <button class="btn small edit-btn" onclick="editEintrag(${e.id})">Bearb.</button>
+      <button class="btn small danger" onclick="delE(${e.id})">✕</button>
+    </div></td></tr>`;
+  }).join('');
+}
+
+// ================================================================
+// ÜBERSICHT
+// ================================================================
+function renderUebersicht(){
+  const fma=document.getElementById('f-ma').value;
+  const fk=document.getElementById('f-kunde').value;
+  const fm=document.getElementById('f-monat').value;
+  let data=[...eintraege];
+  if(fma) data=data.filter(e=>e.maId===parseInt(fma));
+  if(fk)  data=data.filter(e=>e.kundeId===parseInt(fk));
+  if(fm)  data=data.filter(e=>e.datum&&e.datum.startsWith(fm));
+  data.sort((a,b)=>b.datum.localeCompare(a.datum));
+  document.getElementById('total-h').textContent=data.reduce((s,e)=>s+e.stunden,0)+'h';
+  const me=document.getElementById('metrics-row');
+  const allH=eintraege.reduce((s,e)=>s+e.stunden,0);
+  const abrH=eintraege.filter(e=>e.abrechenbar==='ja').reduce((s,e)=>s+e.stunden,0);
+  me.innerHTML=`
+    <div class="metric"><div class="metric-label">Stunden gesamt</div><div class="metric-value">${allH}h</div></div>
+    <div class="metric"><div class="metric-label">Abrechenbar</div><div class="metric-value">${abrH}h</div></div>
+    <div class="metric"><div class="metric-label">Mitarbeiter</div><div class="metric-value">${mitarbeiter.length}</div></div>
+    <div class="metric"><div class="metric-label">Kunden</div><div class="metric-value">${kunden.length}</div></div>
+    <div class="metric"><div class="metric-label">Einträge</div><div class="metric-value">${eintraege.length}</div></div>`;
+  const tbody=document.getElementById('uebersicht-tbody');
+  if(!data.length){tbody.innerHTML='<tr><td colspan="7" class="empty">Keine Einträge gefunden</td></tr>';return;}
+  tbody.innerHTML=data.map(e=>{
+    const m=getM(e.maId),k=getK(e.kundeId),idx=mitarbeiter.findIndex(x=>x.id===e.maId);
+    const ki=kunden.findIndex(x=>x.id===e.kundeId);
+    const aTag=e.abrechenbar==='ja'?'b-teal':e.abrechenbar==='nein'?'b-coral':'b-gray';
+    const aLbl=e.abrechenbar==='ja'?'Ja':e.abrechenbar==='nein'?'Nein':'Intern';
+    return `<tr><td>${e.datum}</td>
+    <td><div class="flex-c"><div class="avatar" style="${avS(idx)};width:22px;height:22px;font-size:10px">${ini(m)}</div>${m.vorname||''} ${m.nachname||''}</div></td>
+    <td><span class="badge ${badgeC[ki%badgeC.length]}">${k.kuerzel||''}</span> ${k.name||''}<br><span class="note-text">${e.projekt||''}</span></td>
+    <td>${e.taetigkeit}${e.notiz?`<br><span class="note-text">${e.notiz}</span>`:''}</td>
+    <td><strong>${e.stunden}h</strong></td>
+    <td><span class="badge ${aTag}">${aLbl}</span></td>
+    <td><div class="btn-row">
+      <button class="btn small edit-btn" onclick="editEintrag(${e.id})">Bearb.</button>
+      <button class="btn small danger" onclick="delE(${e.id})">✕</button>
+    </div></td></tr>`;
+  }).join('');
+}
+
+// ================================================================
+// AUSWERTUNG
+// ================================================================
+function renderAuswertungMA(){
+  const maId=parseInt(document.getElementById('a-ma').value)||null;
+  const mon=document.getElementById('a-monat-ma').value;
+  let data=[...eintraege];
+  if(maId) data=data.filter(e=>e.maId===maId);
+  if(mon)  data=data.filter(e=>e.datum&&e.datum.startsWith(mon));
+  data.sort((a,b)=>b.datum.localeCompare(a.datum));
+  const tbody=document.getElementById('aw-ma-tbody');
+  if(!data.length){tbody.innerHTML='<tr><td colspan="4" class="empty">Keine Daten</td></tr>';document.getElementById('aw-ma-total').textContent='0h';return;}
+  tbody.innerHTML=data.map(e=>{
+    const m=getM(e.maId),k=getK(e.kundeId),idx=mitarbeiter.findIndex(x=>x.id===e.maId);
+    const ki=kunden.findIndex(x=>x.id===e.kundeId);
+    return `<tr>
+    <td><div class="flex-c"><div class="avatar" style="${avS(idx)};width:22px;height:22px;font-size:10px">${ini(m)}</div>${m.vorname||''} ${m.nachname||''}</div></td>
+    <td><span class="badge ${badgeC[ki%badgeC.length]}">${k.kuerzel||''}</span></td>
+    <td><strong>${e.stunden}h</strong></td>
+    <td><span class="badge ${e.abrechenbar==='ja'?'b-teal':'b-gray'}">${e.abrechenbar==='ja'?'Ja':'Nein'}</span></td></tr>`;
+  }).join('');
+  document.getElementById('aw-ma-total').textContent=data.reduce((s,e)=>s+e.stunden,0)+'h';
+}
+function renderAuswertungKunde(){
+  const kId=parseInt(document.getElementById('a-kunde').value)||null;
+  const mon=document.getElementById('a-monat-k').value;
+  let data=[...eintraege].filter(e=>e.abrechenbar==='ja');
+  if(kId) data=data.filter(e=>e.kundeId===kId);
+  if(mon) data=data.filter(e=>e.datum&&e.datum.startsWith(mon));
+  const byK={};
+  data.forEach(e=>{ if(!byK[e.kundeId]) byK[e.kundeId]=[]; byK[e.kundeId].push(e); });
+  const tbody=document.getElementById('aw-k-tbody');
+  if(!data.length){tbody.innerHTML='<tr><td colspan="4" class="empty">Keine Daten</td></tr>';document.getElementById('aw-k-total').textContent='0h';document.getElementById('aw-k-chf').textContent='—';return;}
+  let rows='',grandH=0,grandCHF=0;
+  Object.entries(byK).forEach(([kid,entries])=>{
+    const k=getK(parseInt(kid));
+    const ki=kunden.findIndex(x=>x.id===parseInt(kid));
+    const ktot=entries.reduce((s,e)=>s+e.stunden,0);
+    const kchf=ktot*(k.rate||0);
+    grandH+=ktot; grandCHF+=kchf;
+    const maMap={};
+    entries.forEach(e=>{ if(!maMap[e.maId]) maMap[e.maId]=0; maMap[e.maId]+=e.stunden; });
+    const maStr=Object.entries(maMap).map(([mid,h])=>{ const m=getM(parseInt(mid)); return `${m.vorname||''} (${h}h)`; }).join(', ');
+    rows+=`<tr>
+    <td><span class="badge ${badgeC[ki%badgeC.length]}">${k.kuerzel||''}</span> <strong>${k.name||''}</strong></td>
+    <td style="font-size:12px;color:#888780">${maStr}</td>
+    <td><strong>${ktot}h</strong></td>
+    <td style="color:#0F6E56;font-weight:600">${k.rate?'CHF '+kchf.toLocaleString('de-CH'):'—'}</td></tr>`;
+  });
+  tbody.innerHTML=rows;
+  document.getElementById('aw-k-total').textContent=grandH+'h';
+  document.getElementById('aw-k-chf').textContent=grandCHF?'CHF '+grandCHF.toLocaleString('de-CH'):'—';
+}
+
+// ================================================================
+// KUNDEN
+// ================================================================
+async function saveKunde(){
+  const name=document.getElementById('k-name').value.trim();
+  const kuerzel=document.getElementById('k-kuerzel').value.trim().toUpperCase();
+  if(!name||!kuerzel){alert('Name und Kürzel sind erforderlich.');return;}
+  const rate=parseFloat(document.getElementById('k-rate').value)||0;
+  const projStr=document.getElementById('k-projekte').value.trim();
+  const projekte=projStr?projStr.split(',').map(p=>p.trim()).filter(Boolean):[];
+  const entry={id:newId(),name,kuerzel,rate,projekte};
+  kunden.push(entry);
+  ['k-name','k-kuerzel','k-rate','k-projekte'].forEach(x=>document.getElementById(x).value='');
+  renderKunden(); populateSelects();
+  setStatus('load','Speichere…');
+  const r = await apiPost({ action:'save', sheet:'Kunden', data:entry });
+  setStatus(r&&r.offline?'offline':'ok', r&&r.offline?'Offline gespeichert ⏳':'Gespeichert ✓');
+}
+async function delK(id){
+  if(!confirm('Kunden löschen?'))return;
+  kunden=kunden.filter(k=>k.id!==id);
+  renderKunden(); populateSelects();
+  setStatus('load','Lösche…');
+  const r = await apiPost({ action:'delete', sheet:'Kunden', id });
+  setStatus(r&&r.offline?'offline':'ok', r&&r.offline?'Offline ⏳':'Gelöscht ✓');
+}
+function renderKunden(){
+  const tbody=document.getElementById('kunden-tbody');
+  if(!kunden.length){tbody.innerHTML='<tr><td colspan="6" class="empty">Keine Kunden vorhanden</td></tr>';return;}
+  tbody.innerHTML=kunden.map((k,i)=>{
+    const bc=badgeC[i%badgeC.length];
+    const tags=(k.projekte||[]).map(p=>`<span class="badge ${bc}" style="font-size:10px;margin-right:2px">${p}</span>`).join('');
+    const h=eintraege.filter(e=>e.kundeId===k.id).reduce((s,e)=>s+e.stunden,0);
+    return `<tr>
+    <td><span class="badge ${bc}">${k.kuerzel}</span></td>
+    <td><strong>${k.name}</strong></td>
+    <td>${tags||'<span style="color:#AAA9A4;font-size:12px">—</span>'}</td>
+    <td>${k.rate?'<strong>'+k.rate+'</strong> CHF':'<span style="color:#AAA9A4">—</span>'}</td>
+    <td>${h}h</td>
+    <td><div class="btn-row">
+      <button class="btn small edit-btn" onclick="editKunde(${k.id})">Bearbeiten</button>
+      <button class="btn small danger" onclick="delK(${k.id})">✕</button>
+    </div></td></tr>`;
+  }).join('');
+}
+
+// ================================================================
+// MITARBEITER
+// ================================================================
+async function saveMitarbeiter(){
+  const vor=document.getElementById('m-vorname').value.trim();
+  const nach=document.getElementById('m-nachname').value.trim();
+  if(!vor||!nach){alert('Vor- und Nachname erforderlich.');return;}
+  const entry={id:newId(),vorname:vor,nachname:nach,rolle:document.getElementById('m-rolle').value.trim(),email:document.getElementById('m-email').value.trim()};
+  mitarbeiter.push(entry);
+  ['m-vorname','m-nachname','m-rolle','m-email'].forEach(x=>document.getElementById(x).value='');
+  renderMitarbeiter(); populateSelects();
+  setStatus('load','Speichere…');
+  const r = await apiPost({ action:'save', sheet:'Mitarbeiter', data:entry });
+  setStatus(r&&r.offline?'offline':'ok', r&&r.offline?'Offline gespeichert ⏳':'Gespeichert ✓');
+}
+async function delM(id){
+  if(!confirm('Mitarbeiter löschen?'))return;
+  mitarbeiter=mitarbeiter.filter(m=>m.id!==id);
+  renderMitarbeiter(); populateSelects();
+  setStatus('load','Lösche…');
+  const r = await apiPost({ action:'delete', sheet:'Mitarbeiter', id });
+  setStatus(r&&r.offline?'offline':'ok', r&&r.offline?'Offline ⏳':'Gelöscht ✓');
+}
+function renderMitarbeiter(){
+  const tbody=document.getElementById('mitarbeiter-tbody');
+  if(!mitarbeiter.length){tbody.innerHTML='<tr><td colspan="5" class="empty">Keine Mitarbeiter vorhanden</td></tr>';return;}
+  tbody.innerHTML=mitarbeiter.map((m,i)=>{
+    const h=eintraege.filter(e=>e.maId===m.id).reduce((s,e)=>s+e.stunden,0);
+    return `<tr>
+    <td><div class="flex-c"><div class="avatar" style="${avS(i)}">${ini(m)}</div><strong>${m.vorname} ${m.nachname}</strong></div></td>
+    <td>${m.rolle||'—'}</td>
+    <td style="color:#888780;font-size:12px">${m.email||'—'}</td>
+    <td><strong>${h}h</strong></td>
+    <td><div class="btn-row">
+      <button class="btn small edit-btn" onclick="editMa(${m.id})">Bearbeiten</button>
+      <button class="btn small danger" onclick="delM(${m.id})">✕</button>
+    </div></td></tr>`;
+  }).join('');
+}
+
+// ================================================================
+// PWA: INSTALL PROMPT
+// ================================================================
+let _deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  _deferredInstallPrompt = e;
+  document.getElementById('btn-install').classList.add('show');
+});
+window.addEventListener('appinstalled', () => {
+  document.getElementById('btn-install').classList.remove('show');
+  _deferredInstallPrompt = null;
+});
+async function installPWA() {
+  if (!_deferredInstallPrompt) return;
+  _deferredInstallPrompt.prompt();
+  const { outcome } = await _deferredInstallPrompt.userChoice;
+  if (outcome === 'accepted') {
+    document.getElementById('btn-install').classList.remove('show');
+  }
+}
+
+// ================================================================
+// SERVICE WORKER REGISTRIERUNG
+// ================================================================
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      console.log('SW registriert:', reg.scope);
+    }).catch(err => {
+      console.warn('SW Fehler:', err);
+    });
+  });
+}
+
+// ================================================================
+// INIT
+// ================================================================
+document.getElementById('e-datum').value = today();
+updateQueueBadge();
+updateOnlineStatus();
+
+// URL immer speichern (Default oder gespeichert)
+try {
+  if (!localStorage.getItem('arcos_script_url')) {
+    localStorage.setItem('arcos_script_url', DEFAULT_SCRIPT_URL);
+  }
+} catch(e) {}
+hideBanner();
+if (navigator.onLine) {
+  loadFromSheets();
+} else {
+  loadFromCache();
+}
+
+// ================================================================
+// RECHNUNG – Excel-Generator (SheetJS)
+// ================================================================
+
+const RECHNUNG_TEMPLATE_B64 = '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';
+
+const MONATE_LANG = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const MONATE_KURZ = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+
+const VORLAGE_KEY = 'arcos_rechnung_vorlage';
+
+function getAktiveVorlageB64() {
+  try { return localStorage.getItem(VORLAGE_KEY) || RECHNUNG_TEMPLATE_B64; } catch(e) { return RECHNUNG_TEMPLATE_B64; }
+}
+
+function ladeNeueVorlage(input) {
+  const file = input.files[0];
+  if (!file) return;
+  if (!file.name.endsWith('.xlsx')) { alert('Bitte eine .xlsx-Datei auswählen.'); return; }
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const b64 = btoa(String.fromCharCode(...new Uint8Array(e.target.result)));
+    try {
+      localStorage.setItem(VORLAGE_KEY, b64);
+      aktualisiereVorlageStatus();
+      alert(`✓ Vorlage «${file.name}» gespeichert. Sie wird ab jetzt für alle Rechnungen verwendet.`);
+    } catch(err) {
+      alert('Fehler beim Speichern der Vorlage: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  input.value = '';
+}
+
+function resetVorlage() {
+  if (!confirm('Standard-Vorlage wiederherstellen? Die hochgeladene Vorlage wird gelöscht.')) return;
+  try { localStorage.removeItem(VORLAGE_KEY); } catch(e) {}
+  aktualisiereVorlageStatus();
+}
+
+function aktualisiereVorlageStatus() {
+  const status = document.getElementById('vorlage-status');
+  const btnReset = document.getElementById('btn-reset-vorlage');
+  if (!status) return;
+  let custom = false;
+  try { custom = !!localStorage.getItem(VORLAGE_KEY); } catch(e) {}
+  if (custom) {
+    status.textContent = '✓ Eigene Vorlage aktiv';
+    status.style.color = '#0F6E56';
+    if (btnReset) btnReset.style.display = 'inline-block';
+  } else {
+    status.textContent = 'Eingebettete Standardvorlage aktiv';
+    status.style.color = '';
+    if (btnReset) btnReset.style.display = 'none';
+  }
+}
+
+function initRechnungMonat() {
+  const sel = document.getElementById('r-monat');
+  if (sel.options.length > 0) return; // Bereits befüllt
+  const now = new Date();
+  let opts = [];
+  for (let i = 0; i < 18; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const label = `${MONATE_KURZ[d.getMonth()]} ${d.getFullYear()}`;
+    opts.push(`<option value="${val}"${i===1?' selected':''}>${label}</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  // Standard-Datum: heute
+  const rd = document.getElementById('r-datum');
+  if (!rd.value) {
+    rd.value = now.toISOString().substring(0,10);
+  }
+  aktualisiereVorlageStatus();
+}
+
+function renderRechnung() {
+  const monat = document.getElementById('r-monat').value;
+  const liste = document.getElementById('rechnung-list');
+  if (!monat) { liste.innerHTML = '<p style="color:#888;font-size:13px;padding:6px">Bitte Abrechnungsmonat auswählen.</p>'; return; }
+
+  const [y, m] = monat.split('-').map(Number);
+
+  const rows = kunden.map((k, idx) => {
+    const stunden = eintraege
+      .filter(e => e.kundeId === k.id && e.abrechenbar === 'ja' && e.datum.startsWith(monat))
+      .reduce((s, e) => s + (parseFloat(e.stunden)||0), 0);
+    const rate = parseFloat(k.rate) || 0;
+    return { k, kn: idx + 1, stunden, chf: stunden * rate };
+  }).filter(r => r.stunden > 0);
+
+  if (!rows.length) {
+    liste.innerHTML = '<p style="color:#888;font-size:13px;padding:6px">Keine abrechenbaren Einträge im gewählten Monat.</p>';
+    return;
+  }
+
+  liste.innerHTML = `<table>
+    <thead><tr><th>Kürzel</th><th>Kunde</th><th>Std.</th><th>CHF</th><th style="width:160px"></th></tr></thead>
+    <tbody>${rows.map(r => `
+      <tr>
+        <td><span class="badge b-blue">${r.k.kuerzel||'–'}</span></td>
+        <td>${r.k.name}</td>
+        <td>${r.stunden.toFixed(2).replace('.',',')}</td>
+        <td>${r.chf.toFixed(2).replace('.',',')}</td>
+        <td style="display:flex;gap:4px;flex-wrap:wrap">
+          <button class="btn small edit-btn" onclick="genRechnungPDF(${r.k.id},${r.kn})" title="PDF generieren">🖨 PDF</button>
+          <button class="btn small" onclick="genRechnung(${r.k.id},${r.kn})" title="Excel generieren" style="color:#888">📊 xlsx</button>
+        </td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+function excelDateSerial(dateStr) {
+  // dateStr: 'YYYY-MM-DD'
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const ms = new Date(y, m-1, d) - new Date(1899, 11, 30);
+  return Math.round(ms / 86400000);
+}
+
+function genRechnungPDF(kundeId, kundeKN) {
+  const monat = document.getElementById('r-monat').value;
+  const datumVal = document.getElementById('r-datum').value;
+  if (!monat) { alert('Bitte Abrechnungsmonat auswählen.'); return; }
+  if (!datumVal) { alert('Bitte Abrechnungsdatum auswählen.'); return; }
+
+  const k = kunden.find(x => x.id === kundeId);
+  if (!k) return;
+
+  const [y, m] = monat.split('-').map(Number);
+  const [dy, dm, dd] = datumVal.split('-').map(Number);
+
+  const stunden = eintraege
+    .filter(e => e.kundeId === kundeId && e.abrechenbar === 'ja' && e.datum.startsWith(monat))
+    .reduce((s, e) => s + (parseFloat(e.stunden)||0), 0);
+  const rate   = parseFloat(k.rate) || 0;
+  const total  = Math.round(Math.round(stunden * rate * 20) / 10) / 2;
+  const rechnungsNr = parseInt(`${y}${String(m).padStart(2,'0')}${String(dd).padStart(2,'0')}${String(kundeKN).padStart(2,'0')}`);
+  const datumFmt = `${String(dd).padStart(2,'0')}.${String(dm).padStart(2,'0')}.${dy}`;
+  const chf = v => v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const std = v => v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const html = `<!DOCTYPE html>
+<html lang="de"><head><meta charset="UTF-8">
+<title>Rechnung ${rechnungsNr} – ${k.name}</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,Helvetica,sans-serif;font-size:9.5pt;color:#000;background:#fff}
+@page{size:A4 portrait;margin:12mm 14mm 12mm 14mm}
+@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.no-print{display:none}}
+table{width:100%;border-collapse:collapse}
+td{padding:3px 5px;vertical-align:middle;border:0.4pt solid #999}
+.no-border td{border:none}
+.gray{background-color:#BFBFBF!important;font-weight:bold}
+.orange{background-color:#FFC000!important}
+.bold{font-weight:bold}
+.right{text-align:right}
+.center{text-align:center}
+.small{font-size:8pt}
+.title{font-size:11pt;font-weight:bold;padding:6px 0 2px}
+.sub{font-size:9.5pt;padding:2px 0 8px}
+.section-gap{height:6px;border:none}
+.sig-line{border-top:0.5pt solid #000;margin-top:20px;width:60%}
+.print-btn{position:fixed;bottom:20px;right:20px;background:#185FA5;color:#fff;border:none;
+  padding:10px 18px;border-radius:8px;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+</style></head>
+<body>
+<button class="print-btn no-print" onclick="window.print()">🖨 Als PDF speichern</button>
+
+<!-- KOPFZEILE -->
+<table style="margin-bottom:4px">
+  <colgroup>
+    <col style="width:34%"><col style="width:4%">
+    <col style="width:10%"><col style="width:28%"><col style="width:4%"><col style="width:20%">
+  </colgroup>
+  <tr>
+    <td rowspan="3" class="small" style="vertical-align:top;border-right:none">
+      <strong>Leistungsempfänger</strong><br>
+      <span style="font-size:8pt">(Name der Person mit Behinderung oder dem gesetzl. Vertreter)</span>
+    </td>
+    <td rowspan="3" style="border-left:none;border-right:none"></td>
+    <td colspan="4" class="small gray center" style="font-weight:normal"><strong>Name des Leistungserbringers</strong></td>
+  </tr>
+  <tr>
+    <td colspan="4" rowspan="2" class="orange bold" style="font-size:11pt;text-align:center;vertical-align:middle">Arcos EIT GmbH</td>
+  </tr>
+  <tr></tr>
+</table>
+<table style="margin-bottom:0">
+  <colgroup>
+    <col style="width:34%"><col style="width:4%">
+    <col style="width:10%"><col style="width:28%"><col style="width:4%"><col style="width:20%">
+  </colgroup>
+  <tr>
+    <td colspan="2" class="orange bold" style="font-size:10.5pt">${k.name}</td>
+    <td class="small">Tel.-Nr.:</td>
+    <td colspan="3" class="orange small">079 311 73 33</td>
+  </tr>
+  <tr>
+    <td colspan="2" style="border-top:none;height:14px"></td>
+    <td class="small">E-Mail:</td>
+    <td colspan="3" class="orange small">walter.maeder@arcos-eit.com</td>
+  </tr>
+  <tr>
+    <td colspan="2" style="border-top:none;height:14px"></td>
+    <td class="small">Internet:</td>
+    <td colspan="3" class="orange small">www.arcos-eit.com</td>
+  </tr>
+</table>
+
+<!-- TITEL -->
+<div style="height:10px"></div>
+<div class="title">Rechnung für Assistenzleistungen im Bereich Wohnen / Freizeit</div>
+<div class="sub">Im Rahmen des Pilotprojekts „Behindertenkonzept Kanton Bern"</div>
+
+<!-- RECHNUNGSKOPF -->
+<table style="margin-bottom:6px">
+  <colgroup>
+    <col style="width:18%"><col style="width:16%">
+    <col style="width:14%"><col style="width:16%">
+    <col style="width:10%"><col style="width:26%">
+  </colgroup>
+  <tr>
+    <td class="small bold">Rechnung Nr.</td>
+    <td class="orange bold center">${rechnungsNr}</td>
+    <td class="small bold">Kunden-Nr.:</td>
+    <td class="orange bold center">${k.kuerzel||''}</td>
+    <td class="small bold">Datum:</td>
+    <td class="orange bold center">${datumFmt}</td>
+  </tr>
+</table>
+
+<!-- LEISTUNGSTABELLE -->
+<table style="margin-bottom:6px">
+  <colgroup>
+    <col style="width:34%"><col style="width:16%"><col style="width:16%"><col style="width:16%"><col style="width:18%">
+  </colgroup>
+  <tr>
+    <td class="gray small" colspan="2">Bezeichnung der Dienstleistung</td>
+    <td class="gray small center">Umfang DL in Std.</td>
+    <td class="gray small center">Stundenansatz inkl. MwSt. &nbsp;1)</td>
+    <td class="gray small right">Gesamtpreis CHF</td>
+  </tr>
+  <tr>
+    <td colspan="2">Administration / Treuhand</td>
+    <td class="center">${std(stunden)}</td>
+    <td class="center">${chf(rate)}</td>
+    <td class="right">${chf(total)}</td>
+  </tr>
+  <tr><td colspan="5" style="height:12px;border-top:none;border-bottom:none"></td></tr>
+  <tr><td colspan="5" style="height:12px;border-top:none;border-bottom:none"></td></tr>
+  <tr><td colspan="5" style="height:12px;border-top:none;border-bottom:none"></td></tr>
+  <tr>
+    <td colspan="5" style="border-top:none;border-bottom:none;padding-bottom:2px">
+      Abrechnungsperiode ${MONATE_LANG[m-1]} ${y}
+    </td>
+  </tr>
+  <tr>
+    <td colspan="4" class="gray bold">Gesamtbetrag</td>
+    <td class="gray bold right">${chf(total)}</td>
+  </tr>
+</table>
+
+<!-- FUSSNOTE -->
+<div class="small" style="margin-bottom:8px">
+  1)&nbsp;Anerkannte Stundensätze zwischen CHF 25 und maximal CHF 70 (Privatperson) oder maximal CHF 80 (Organisationen / Institutionen / Firmen)
+</div>
+
+<!-- BESTÄTIGUNG -->
+<table style="margin-bottom:14px">
+  <tr><td class="small" style="border:none;padding-left:0">
+    Hiermit bestätigt der Rechnungssteller, dass er eine personelle Leistung zur Deckung des behinderungsbedingten Bedarfs des Auftraggebers / der Auftraggeberin in Rechnung stellt.
+  </td></tr>
+</table>
+
+<!-- DATUM & UNTERSCHRIFT -->
+<table class="no-border" style="margin-top:4px">
+  <tr>
+    <td style="border:none;width:50%;padding-left:0">
+      <span class="small">Datum: </span><span class="bold">${datumFmt}</span>
+    </td>
+    <td style="border:none;width:50%"></td>
+  </tr>
+</table>
+<div style="height:30px"></div>
+<table class="no-border">
+  <tr>
+    <td style="border:none;width:50%;padding-left:0">
+      <div style="border-top:0.5pt solid #000;padding-top:3px">
+        <span class="small">Unterschrift Rechnungssteller</span>
+      </div>
+    </td>
+    <td style="border:none;width:50%"></td>
+  </tr>
+</table>
+
+<script>
+  window.addEventListener('load', function() {
+    setTimeout(function() { window.print(); }, 400);
+  });
+<\/script>
+</body></html>`;
+
+  const win = window.open('', '_blank', 'width=900,height=700');
+  if (!win) { alert('Popup blockiert — bitte Popups für diese Seite erlauben.'); return; }
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+}
+
+async function genRechnung(kundeId, kundeKN) {
+  if (typeof ExcelJS === 'undefined') {
+    alert('ExcelJS konnte nicht geladen werden. Bitte Internetverbindung prüfen und Seite neu laden.');
+    return;
+  }
+  const monat = document.getElementById('r-monat').value;
+  const datumVal = document.getElementById('r-datum').value;
+  if (!monat) { alert('Bitte Abrechnungsmonat auswählen.'); return; }
+  if (!datumVal) { alert('Bitte Abrechnungsdatum auswählen.'); return; }
+
+  const k = kunden.find(x => x.id === kundeId);
+  if (!k) return;
+
+  const [y, m] = monat.split('-').map(Number);
+  const [dy, dm, dd] = datumVal.split('-').map(Number);
+
+  const stunden = eintraege
+    .filter(e => e.kundeId === kundeId && e.abrechenbar === 'ja' && e.datum.startsWith(monat))
+    .reduce((s, e) => s + (parseFloat(e.stunden)||0), 0);
+  const rate = parseFloat(k.rate) || 0;
+  // Gleiche Rundungslogik wie Formel =ROUND((D20*E20)*2,1)/2
+  const total = Math.round(Math.round(stunden * rate * 20) / 10) / 2;
+
+  // Rechnungsnummer: JJJJMMTTKKK (numerisch, z.B. 2026032801)
+  const rechnungsNr = parseInt(`${y}${String(m).padStart(2,'0')}${String(dd).padStart(2,'0')}${String(kundeKN).padStart(2,'0')}`);
+
+  // Aktive Vorlage laden (eigene aus localStorage, sonst eingebettet)
+  const binary = atob(getAktiveVorlageB64());
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
+  // Template mit ExcelJS laden – Styles (Farben, Rahmen, Umbrüche) vollständig erhalten
+  let workbook;
+  try {
+    workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(bytes.buffer);
+  } catch(e) {
+    alert('Fehler beim Laden der Rechnungsvorlage: ' + e.message);
+    return;
+  }
+  const ws = workbook.worksheets[0];
+
+  // Nur Werte setzen – ExcelJS erhält alle Styles automatisch
+  ws.getCell('B3').value  = k.name;                                          // Leistungsempfänger
+  ws.getCell('C15').value = rechnungsNr;                                     // Rechnungsnummer
+  ws.getCell('E15').value = k.kuerzel || '';                                 // Kundenkürzel
+  ws.getCell('G15').value = new Date(dy, dm - 1, dd);                       // Abrechnungsdatum
+  ws.getCell('D20').value = stunden;                                         // Stunden gesamt
+  ws.getCell('E20').value = rate;                                            // Stundenansatz
+  ws.getCell('F20').value = { formula: 'ROUND((D20*E20)*2,1)/2', result: total }; // Formel + Cache
+  ws.getCell('B23').value = `Abrechnungsperiode ${MONATE_LANG[m-1]} ${y}`; // Abrechnungsperiode
+  ws.getCell('F25').value = { formula: 'SUM(F20:F24)', result: total };     // Formel + Cache
+  // C32 = =G15 (bereits als Formel in Vorlage) → nicht anfassen
+
+  // Als XLSX-Buffer schreiben und herunterladen
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `Rechnung_${k.kuerzel||k.name}_${y}${String(m).padStart(2,'0')}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+hideBanner();
+if (navigator.onLine) {
+  loadFromSheets();
+} else {
+  loadFromCache();
+}
+</script>
+</body>
+</html>
